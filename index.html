@@ -137,7 +137,7 @@ dialog::backdrop{background:rgba(5,10,20,.72)}
       <select id="year" aria-label="Season"></select>
     </div>
   </div>
-  <nav id="nav"><a href="#season" data-r="season">Season</a><a href="#panel" data-r="panel">Panel</a><a href="#stats" data-r="stats">Stats</a><a href="#logout" data-r="logout" style="margin-left:auto">Sign out</a></nav>
+  <nav id="nav"><a href="#season" data-r="season">Season</a><a href="#panel" data-r="panel" data-only="admin">Panel</a><a href="#stats" data-r="stats">Stats</a><a href="#ratings" data-r="ratings" data-only="public">Rate players</a><a href="#logout" data-r="logout" data-only="admin" style="margin-left:auto">Sign out</a><a href="#login" data-r="login" data-only="public" style="margin-left:auto">Manager sign in</a></nav>
 </header>
 <div class="scarf"></div>
 <p id="note"></p>
@@ -248,9 +248,10 @@ function newGame(cid,f){const c=D.comps[cid];return{comp:cid,code:c.code,year:c.
 
 // ---------- header ----------
 function head(h){
-  const c=club();$("club").textContent=ST.admin?"Team manager":"Player ratings";
+  const c=club();$("club").textContent=ST.admin?"Team manager":"Fixtures, results and stats";
   document.documentElement.style.setProperty("--k1",c.c1);document.documentElement.style.setProperty("--k2",c.c2);
-  $("pick").hidden=!ST.admin||h.startsWith("rate-")||h.startsWith("game-");$("nav").hidden=!ST.admin;
+  $("pick").hidden=h.startsWith("rate-")||h.startsWith("game-")||h==="login"||h==="ratings";
+  for(const a of $("nav").children)a.hidden=a.dataset.only==="admin"?!ST.admin:a.dataset.only==="public"?ST.admin:false;
   $("codes").innerHTML=Object.entries(CODES).map(([k,v])=>`<button type="button" data-code="${k}" aria-pressed="${k===UI.code}">${v.label}</button>`).join("");
   const ys=new Set([new Date().getFullYear()-1,new Date().getFullYear(),new Date().getFullYear()+1,+UI.year]);Object.values(D.comps).forEach(c=>ys.add(+c.year));
   $("year").innerHTML=[...ys].sort().map(y=>`<option value="${y}" ${y==UI.year?"selected":""}>${y} season</option>`).join("");
@@ -268,7 +269,12 @@ function route(){
   if(h.startsWith("rate-"))return vRate(h.slice(5));
   if(h==="login")return vLogin();
   if(h==="logout"){api("/api/logout",{method:"POST"}).catch(()=>{}).then(load).catch(()=>{}).then(()=>{location.hash=""});return}
-  if(!ST.admin)return vOpen();
+  if(!ST.admin){
+    if(h==="ratings")return vOpen();
+    if(h.startsWith("game-"))return vGameView(h.slice(5));
+    if(h==="stats")return vStats();
+    return vSeason();
+  }
   if(h.startsWith("game-"))return vGame(h.slice(5));
   if(h==="panel")return vPanel();
   if(h==="stats")return vStats();
@@ -285,14 +291,14 @@ function vSeason(){
     const gs=gamesOf(id),t=tally(gs).team;
     return `<section class="box"><div class="hd"><h2>${esc(c.name)}</h2><span class="sub">${t.p?`P${t.p} W${t.w} D${t.d} L${t.l}`:"No results yet"}</span></div>
     ${gs.length?`<div class="scroll"><table><thead><tr><th>Date</th><th>Round</th><th>Opponent</th><th class="n">Score</th><th class="n">Result</th></tr></thead><tbody>${gs.map(([gid,g])=>{const s=teamScore(g),r=result(g);return `<tr class="link" data-go="${gid}"><td style="white-space:nowrap">${esc(fmtD(g.date))}</td><td>${esc(g.round||"–")}</td><td><a href="#game-${gid}">${esc(g.opp)}</a> <span class="sub">${esc(g.venue==="Home"?"(H)":g.venue==="Away"?"(A)":"(N)")}</span></td><td class="n">${g.ft?`${fmt(s.g,s.p)} – ${fmt(g.oppS?.g||0,g.oppS?.p||0)}`:"–"}</td><td class="n"><span class="chip ${r}">${r==="F"?"Fixture":r}</span></td></tr>`}).join("")}</tbody></table></div>`:'<p class="empty">No games in this competition yet. Add the first fixture below.</p>'}
-    <div class="addg"><div class="opp-in"><label for="go-${id}">Opponent</label><input type="text" id="go-${id}" maxlength="40" placeholder="e.g. Laois"></div><div><label for="gd-${id}">Date</label><input type="date" id="gd-${id}"></div><div><label for="gr-${id}">Round</label><input type="text" id="gr-${id}" maxlength="30" placeholder="Round 1"></div><div><label for="gv-${id}">Venue</label><select id="gv-${id}"><option>Home</option><option>Away</option><option>Neutral</option></select></div><button class="btn go" data-act="addgame" data-c="${id}" type="button">Add game</button></div>
-    <div class="row" style="margin-top:12px;justify-content:flex-end"><button class="btn" data-act="rencomp" data-c="${id}" type="button">Rename</button><button class="btn warn ${T.armed==="dc"+id?"armed":""}" data-act="delcomp" data-c="${id}" type="button">${T.armed==="dc"+id?`Delete ${gs.length} game${gs.length===1?"":"s"} too?`:"Delete competition"}</button></div></section>`}).join("");
+    ${ST.admin?`<div class="addg"><div class="opp-in"><label for="go-${id}">Opponent</label><input type="text" id="go-${id}" maxlength="40" placeholder="e.g. Laois"></div><div><label for="gd-${id}">Date</label><input type="date" id="gd-${id}"></div><div><label for="gr-${id}">Round</label><input type="text" id="gr-${id}" maxlength="30" placeholder="Round 1"></div><div><label for="gv-${id}">Venue</label><select id="gv-${id}"><option>Home</option><option>Away</option><option>Neutral</option></select></div><button class="btn go" data-act="addgame" data-c="${id}" type="button">Add game</button></div>`:""}
+    ${ST.admin?`<div class="row" style="margin-top:12px;justify-content:flex-end"><button class="btn" data-act="rencomp" data-c="${id}" type="button">Rename</button><button class="btn warn ${T.armed==="dc"+id?"armed":""}" data-act="delcomp" data-c="${id}" type="button">${T.armed==="dc"+id?`Delete ${gs.length} game${gs.length===1?"":"s"} too?`:"Delete competition"}</button></div>`:""}</section>`}).join("");
   const add=`<section class="box"><h2 style="margin-bottom:6px">Add a competition</h2><p class="sub" style="margin:0 0 10px">Add them in the order they're played. Each one holds its own games.</p>
     <div class="row">${cd.comps.filter(n=>!have.has(n)).map(n=>`<button class="btn" type="button" data-act="addcomp" data-n="${esc(n)}">+ ${esc(n)}</button>`).join("")}</div>
     <div class="row" style="margin-top:10px"><div><label for="cname">Other competition</label><input type="text" id="cname" maxlength="40" placeholder="e.g. Challenge match"></div><button class="btn go" type="button" data-act="addcomp">Add</button></div>
     ${!anyGames&&!Object.keys(D.games).length?`<p class="sub" style="margin:14px 0 0">New here? <button class="btn" type="button" data-act="sample">Load a sample hurling season</button></p>`:""}
     ${Object.values(D.comps).some(c=>c.sample)?`<p style="margin:14px 0 0"><button class="btn warn ${T.armed==="sample"?"armed":""}" type="button" data-act="unsample">${T.armed==="sample"?"Tap again to remove sample data":"Remove sample data"}</button></p>`:""}</section>`;
-  view((comps.length?"":`<section class="box"><h2>${UI.year} ${esc(cd.label)} season</h2><p class="empty">No competitions yet. Start with the first one you'll play, then add each game to it.</p></section>`)+road+cards+add);
+  view((comps.length?"":`<section class="box"><h2>${UI.year} ${esc(cd.label)} season</h2><p class="empty">No competitions yet. ${ST.admin?"Start with the first one you'll play, then add each game to it.":"Check back once the season starts."}</p></section>`)+road+cards+(ST.admin?add:""));
 }
 function seasonLine(){const all=compsOf().flatMap(([id])=>gamesOf(id));const t=tally(all).team;const next=all.filter(([,g])=>!g.ft).sort((a,b)=>(a[1].date||"9").localeCompare(b[1].date||"9"))[0];return (t.p?`Played ${t.p} · won ${t.w}, drew ${t.d}, lost ${t.l}`:"No results yet")+(next?` · Next: v ${esc(next[1].opp)}, ${esc(fmtD(next[1].date))}`:"")}
 
@@ -349,6 +355,24 @@ function vGame(gid){
   <div class="row" style="justify-content:flex-end"><button class="btn warn ${T.armed==="dg"?"armed":""}" type="button" data-act="delgame">${T.armed==="dg"?"Tap again to delete this game":"Delete game"}</button></div>`);
   drawSheet($("cv"),sheetOf(g),T.slot);
 }
+function vGameView(gid){
+  const g=D.games[gid];if(!g){view('<section class="box"><p class="empty">This game wasn\'t found. <a href="#season">Back to the season</a></p></section>');return}
+  const comp=D.comps[g.comp]||{name:"Competition"},s=teamScore(g),r=result(g),rt=ratingsFor(gid),pub=D.pub[gid],two=(CODES[g.code]||CODES.hurling).two;
+  const rows=played(g).map(pid=>{const st=g.st?.[pid]||{},G=(st.pg||0)+(st.fg||0),P=(st.pp||0)+2*(st.p2||0)+(st.fp||0)+2*(st.f2||0);return{pid,st,G,P,t:G*3+P}}).filter(x=>x.t>0).sort((a,b)=>b.t-a.t);
+  const fr=st=>{const G=st.fg||0,P=(st.fp||0)+2*(st.f2||0);return G||P?` (${fmt(G,P)}f)`:""};
+  const won=r==="W"?"won":r==="L"?"lost":"drew";
+  view(`<section class="box"><p style="margin:0 0 8px"><a href="#season">← ${esc(comp.name)}</a></p>
+  <div class="hd"><h2 style="font-size:clamp(32px,4.5vw,44px)">${g.ft?`${esc(club().team)} ${won} v ${esc(g.opp)}`:`v ${esc(g.opp)}`}</h2><span class="sub">${esc(comp.name)}${g.round?" · "+esc(g.round):""} · ${esc(fmtD(g.date))} · ${esc(g.venue)}</span></div>
+  ${g.ft?`<div class="scoreline"><div><div class="sub">${esc(club().team)}</div><div class="big">${fmt(s.g,s.p)}</div></div><div><div class="sub">${esc(g.opp)}</div><div class="big">${fmt(g.oppS?.g||0,g.oppS?.p||0)}</div></div><span class="chip ${r}" style="height:34px;font-size:20px;padding:0 12px">${r==="W"?"Win":r==="L"?"Loss":"Draw"}</span></div>`:`<p class="empty">Not played yet.</p>`}
+  ${pub?.open?`<p style="margin:14px 0 0"><a class="btn go" href="#rate-${gid}">Rate the players</a></p>`:""}</section>
+  <section class="box"><div class="hd"><h2>Team</h2>${g.lineup.some(Boolean)?`<button class="btn" type="button" data-act="sheetv" data-g="${gid}">Team sheet image</button>`:""}</div>
+  ${g.lineup.some(Boolean)?`<div class="gm"><div class="stick"><canvas id="cv" width="1080" height="1350" aria-label="Team sheet"></canvas></div><div>
+  <h3 style="font-size:22px;margin-bottom:8px">Scorers</h3>${rows.length?`<div class="scroll"><table><tbody>${rows.map(x=>`<tr><td>${esc(pname(g.code,x.pid))}</td><td class="n tot">${fmt(x.G,x.P)}<span class="sub" style="font:400 14px Barlow,sans-serif">${fr(x.st)}</span></td></tr>`).join("")}</tbody></table></div><p class="sub" style="margin:6px 0 0">f = from frees${two?"; 2-point scores count as 2":""}.</p>`:'<p class="empty">No scores recorded.</p>'}
+  ${g.on?.length?`<h3 style="font-size:22px;margin:16px 0 6px">Came on</h3><p style="margin:0">${g.on.map(pid=>esc(pname(g.code,pid))).join(", ")}</p>`:""}
+  ${rt.raters?`<h3 style="font-size:22px;margin:16px 0 6px">Player ratings</h3><div class="scroll"><table><thead><tr><th>Player</th><th class="n">Average</th><th class="n">Votes</th></tr></thead><tbody>${Object.entries(rt.by).sort((a,b)=>b[1].avg-a[1].avg).map(([pid,x])=>`<tr><td>${esc(pname(g.code,pid))}</td><td class="n"><b>${x.avg.toFixed(1)}</b></td><td class="n">${x.n}</td></tr>`).join("")}</tbody></table></div>`:""}
+  </div></div>`:'<p class="empty">The team hasn\'t been named yet.</p>'}</section>`);
+  if(g.lineup.some(Boolean))drawSheet($("cv"),sheetOf(g),-1);
+}
 const ptot=st=>{const G=(st.pg||0)+(st.fg||0),P=(st.pp||0)+2*(st.p2||0)+(st.fp||0)+2*(st.f2||0);return G||P?fmt(G,P):"–"};
 function sheetOf(g){const c=club(),comp=D.comps[g.comp];return{sport:(CODES[g.code]||CODES.hurling).sport,team:c.team,c1:c.c1,c2:c.c2,style:c.style,capt:g.capt,
   match:`v ${g.opp} · ${comp?comp.name:""}${g.round?" "+g.round:""}${g.date?" · "+fmtD(g.date):""}`,names:g.lineup.map(pid=>pid?pname(g.code,pid):""),subs:g.subs.map(pid=>pname(g.code,pid)).join("\n")}}
@@ -376,7 +400,7 @@ function vStats(){
 // ---------- ratings ----------
 function vOpen(){
   const open=Object.entries(D.pub).filter(([,p])=>p.open).sort((a,b)=>(b[1].date||"").localeCompare(a[1].date||""));
-  view(`<section class="box"><h2 style="margin-bottom:8px">Matches open for ratings</h2>${open.length?open.map(([id,p])=>`<p style="margin:6px 0"><a class="btn" href="#rate-${id}">${esc(p.team)} ${esc(p.t)} · ${esc(p.comp)} · ${esc(fmtD(p.date))}</a></p>`).join(""):'<p class="empty">No matches are open for ratings right now. The manager will send a link when one is.</p>'}<p class="sub" style="margin:14px 0 0"><a href="#login">Manager sign in</a></p></section>`);
+  view(`<section class="box"><h2 style="margin-bottom:8px">Matches open for ratings</h2>${open.length?open.map(([id,p])=>`<p style="margin:6px 0"><a class="btn" href="#rate-${id}">${esc(p.team)} ${esc(p.t)} · ${esc(p.comp)} · ${esc(fmtD(p.date))}</a></p>`).join(""):'<p class="empty">No matches are open for ratings right now. The manager will send a link when one is.</p>'}</section>`);
 }
 function vLogin(){
   if(ST.admin){location.hash="season";return}
@@ -412,6 +436,7 @@ V.addEventListener("click",e=>{
   else if(a==="delp"){const id=b.dataset.p;if(!arm("dp"+id))return;const used=Object.values(D.games).some(x=>x.code===UI.code&&+x.year===+UI.year&&(x.lineup.includes(id)||x.subs.includes(id)));setPanel(UI.code,used?panel(UI.code).map(p=>p.id===id?{...p,gone:true}:p):panel(UI.code).filter(p=>p.id!==id));route()}
   else if(a==="copyp"){const have=new Set(panel(UI.code).map(p=>p.id));const add=(D.panels[b.dataset.k]?.players||[]).filter(p=>!p.gone&&!have.has(p.id)).map(p=>({id:p.id,name:p.name,pos:p.pos}));setPanel(UI.code,[...panel(UI.code),...add]);setNote(`Added ${add.length} player${add.length===1?"":"s"} to the ${UI.year} panel.`);route()}
   else if(a==="kit"){const p=PRESETS[+b.dataset.i];setClub({c1:p[0],c2:p[1],style:p[2]});route()}
+  else if(a==="sheetv"&&!g){const gv=D.games[b.dataset.g];if(gv)openSheet(gv)}
   else if(!g){
     if(a==="rate"){if(!ST.me)return;const gi=b.dataset.g,pid=b.dataset.p,v=+b.dataset.v;const doc=D.ratings[ST.me]=D.ratings[ST.me]||{g:{}};doc.g=doc.g||{};const m=doc.g[gi]=doc.g[gi]||{};if(m[pid]===v)delete m[pid];else m[pid]=v;route();api("/api/rate",{method:"POST",body:JSON.stringify({g:gi,p:pid,v:m[pid]??null})}).catch(e=>setNote(e?.status===403?"Ratings for this match are closed.":"Your rating didn't save. Check your connection and try again."))}
     return;
@@ -427,6 +452,7 @@ V.addEventListener("click",e=>{
     const pick=prev.find(([,x])=>!g.date||!x.date||x.date<=g.date)||prev[0];if(!pick){setNote("No earlier team to copy yet.");return}
     g.lineup=[...pick[1].lineup];g.subs=[...pick[1].subs];g.capt=pick[1].capt;g.on=[];saveGame(gid);setNote(`Copied the team from v ${pick[1].opp}.`);route()}
   else if(a==="sheet")openSheet(g);
+  else if(a==="sheetv"){const gv=D.games[b.dataset.g];if(gv)openSheet(gv)}
   else if(a==="openr"){D.pub[gid]=pubOf(gid,true);put("pub",gid,0);route()}
   else if(a==="closer"){D.pub[gid]={...D.pub[gid],open:false};put("pub",gid,0);route()}
   else if(a==="copylink"){navigator.clipboard?.writeText(BASE+"#rate-"+gid).then(()=>{b.textContent="Copied"},()=>{$("rlink").select();b.textContent="Select and copy"})}
@@ -465,7 +491,7 @@ V.addEventListener("submit",async e=>{
   catch(err){m.textContent=err.status===401?"That password isn't right.":err.status===503?"No manager password is set up yet.":"Couldn't sign in. Check your connection and try again."}
 });
 V.addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.dataset.ren)e.target.blur();if(e.key==="Enter"&&e.target.id==="np")V.querySelector("[data-act=addp]").click()});
-V.addEventListener("click",e=>{const cv=e.target.closest("#cv");if(!cv)return;const r=cv.getBoundingClientRect(),x=(e.clientX-r.left)*1080/r.width,y=(e.clientY-r.top)*1350/r.height;let best=-1,bd=1e9;slots().forEach((p,i)=>{const d=(p.x-x)**2+(p.y+30-y)**2;if(d<bd){bd=d;best=i}});if(bd<110**2){T.slot=best;route()}});
+V.addEventListener("click",e=>{const cv=e.target.closest("#cv");if(!cv||!ST.admin)return;const r=cv.getBoundingClientRect(),x=(e.clientX-r.left)*1080/r.width,y=(e.clientY-r.top)*1350/r.height;let best=-1,bd=1e9;slots().forEach((p,i)=>{const d=(p.x-x)**2+(p.y+30-y)**2;if(d<bd){bd=d;best=i}});if(bd<110**2){T.slot=best;route()}});
 
 // ---------- sample season ----------
 function loadSample(){

@@ -1,17 +1,17 @@
 import { sql, guard, isAdmin, raterId, COLS } from "./_lib.js";
 
-// Everything for the manager; for everyone else only rating sheets, the kit and their own marks.
+// Everyone can read fixtures, results, teams and stats; only the manager can change them (see doc.js).
+// Visitors get other people's ratings under throwaway keys, so marks can be averaged but not traced.
 export default guard(async (req, res) => {
   if (req.method !== "GET") return res.status(405).end();
-  if (isAdmin(req)) {
-    const docs = Object.fromEntries(COLS.map((c) => [c, {}]));
-    for (const r of await sql`select col, id, data from docs`) if (docs[r.col]) docs[r.col][r.id] = r.data;
-    return res.json({ admin: true, me: "owner", docs });
+  const admin = isAdmin(req);
+  const me = admin ? "owner" : raterId(req, res);
+  const docs = Object.fromEntries(COLS.map((c) => [c, {}]));
+  let n = 0;
+  for (const r of await sql`select col, id, data from docs`) {
+    if (!docs[r.col]) continue;
+    const id = r.col === "ratings" && !admin && r.id !== me ? "x" + ++n : r.id;
+    docs[r.col][id] = r.data;
   }
-  const me = raterId(req, res);
-  const docs = { pub: {}, cfg: {}, ratings: {} };
-  const rows = await sql`select col, id, data from docs
-    where col = 'pub' or (col = 'cfg' and id = 'club') or (col = 'ratings' and id = ${me})`;
-  for (const r of rows) docs[r.col][r.id] = r.data;
-  res.json({ admin: false, me, docs });
+  res.json({ admin, me, docs });
 });
