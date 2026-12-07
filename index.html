@@ -237,8 +237,11 @@ function teamScore(g){let G=0,P=0;for(const pid of played(g)){const s=g.st?.[pid
 // A level game can be decided by a penalty shoot-out (g.shoot = {us, them}); it then counts as a win or loss.
 const shootOut=g=>{if(!g.ft||!g.shoot)return null;const u=teamScore(g).t,t=(g.oppS?.g||0)*3+(g.oppS?.p||0),a=+g.shoot.us||0,b=+g.shoot.them||0;return u===t&&a!==b?{us:a,them:b}:null};
 function result(g){if(!g.ft)return "F";const u=teamScore(g).t,t=(g.oppS?.g||0)*3+(g.oppS?.p||0);if(u!==t)return u>t?"W":"L";const so=shootOut(g);return so?(so.us>so.them?"W":"L"):"D"}
-const resText=g=>{const r=result(g),so=shootOut(g);return r==="F"?"Not played":so?(r==="W"?`Won ${so.us}-${so.them} on penalties`:`Lost ${so.us}-${so.them} on penalties`):r==="W"?"Win":r==="L"?"Loss":"Draw"};
-const penNote=g=>{const so=shootOut(g);return so?` (${so.us}-${so.them} pens)`:""};
+// A game that went to extra time keeps its normal-time score in g.et = {us:{g,p}, them:{g,p}}; the main score is the score after extra time.
+const aet=g=>!!(g.ft&&g.et);
+const resText=g=>{const r=result(g),so=shootOut(g),x=aet(g)&&!so?" after extra time":"";return r==="F"?"Not played":so?(r==="W"?`Won ${so.us}-${so.them} on penalties`:`Lost ${so.us}-${so.them} on penalties`):(r==="W"?"Win":r==="L"?"Loss":"Draw")+x};
+const penNote=g=>{const so=shootOut(g),b=[aet(g)?"aet":"",so?`${so.us}-${so.them} pens`:""].filter(Boolean);return b.length?` (${b.join(", ")})`:""};
+const etLine=g=>aet(g)?`After extra time · normal time ${fmt(g.et.us?.g||0,g.et.us?.p||0)} – ${fmt(g.et.them?.g||0,g.et.them?.p||0)}`:"";
 function ratingsFor(gid){const r={};let n=0;for(const uid in D.ratings){const m=D.ratings[uid]?.g?.[gid];if(!m)continue;let any=false;for(const pid in m){const v=+m[pid];if(v>=1&&v<=10){(r[pid]??={s:0,n:0});r[pid].s+=v;r[pid].n++;any=true}}if(any)n++}for(const pid in r)r[pid].avg=r[pid].s/r[pid].n;return{by:r,raters:n}}
 function tally(list){
   const P={},team={p:0,w:0,d:0,l:0,f:0,a:0,fg:0,fp:0,ag:0,ap:0};
@@ -364,9 +367,11 @@ function vGame(gid){
   <section class="box"><div class="hd"><h2>Scores</h2><span class="sub">From play and from frees${two?" · 2pt = score from outside the arc":""}. Placed balls (frees, 65s, 45s, penalties) count as frees.</span></div>
   ${rows.length?`<div class="scroll"><table style="max-width:820px"><thead><tr><th>Player</th>${cols.map((k,i)=>`<th class="n">${i===0?"Play ":i===cols.length/2?"Free ":""}${ch[k]}</th>`).join("")}<th class="n">Total</th></tr></thead><tbody>${rows.map(([pid,no,start])=>{const st=g.st[pid]||{};const on=start||g.on.includes(pid);return `<tr><td style="min-width:150px"><b style="color:var(--acc)">${no}</b> ${esc(pname(g.code,pid))}${start?"":`<label class="ck" style="display:flex;min-height:32px;margin:0;font-size:14px"><input type="checkbox" data-on="${pid}" ${on?"checked":""}> Came on</label>`}</td>${cols.map(k=>`<td class="n"><input class="sc" type="number" min="0" max="20" inputmode="numeric" data-sc="${pid}" data-k="${k}" value="${st[k]||""}" aria-label="${esc(pname(g.code,pid))} ${k}" ${on?"":"disabled"}></td>`).join("")}<td class="n tot" id="t-${pid}">${ptot(st)}</td></tr>`}).join("")}</tbody></table></div>`:'<p class="empty">Pick the team first, then record who scored.</p>'}
   <div class="scoreline" style="margin-top:16px"><div><div class="sub">${esc(club().team)}</div><div class="big" id="us">${fmt(s.g,s.p)}</div></div><div class="opp"><div><label for="o-g">${esc(g.opp)} G</label><input type="number" min="0" id="o-g" data-opp="g" value="${g.oppS?.g||0}" inputmode="numeric"></div><div><label for="o-p">P</label><input type="number" min="0" id="o-p" data-opp="p" value="${g.oppS?.p||0}" inputmode="numeric"></div></div>
+  <label class="ck"><input type="checkbox" data-gf="etx" ${g.et?"checked":""}> Extra time</label>
+  ${g.et?`<div class="opp"><div style="width:auto"><label for="e-ug">Normal time: us G</label><input type="number" min="0" id="e-ug" data-et="us.g" value="${g.et.us?.g||0}" inputmode="numeric" style="width:70px"></div><div><label for="e-up">P</label><input type="number" min="0" id="e-up" data-et="us.p" value="${g.et.us?.p||0}" inputmode="numeric"></div><div><label for="e-tg">them G</label><input type="number" min="0" id="e-tg" data-et="them.g" value="${g.et.them?.g||0}" inputmode="numeric"></div><div><label for="e-tp">P</label><input type="number" min="0" id="e-tp" data-et="them.p" value="${g.et.them?.p||0}" inputmode="numeric"></div></div>`:""}
   <div class="opp"><div style="width:auto"><label for="s-us">Shoot-out: us</label><input type="number" min="0" id="s-us" data-shoot="us" value="${g.shoot?.us||""}" inputmode="numeric" style="width:70px"></div><div><label for="s-them">them</label><input type="number" min="0" id="s-them" data-shoot="them" value="${g.shoot?.them||""}" inputmode="numeric"></div></div>
   <label class="ck"><input type="checkbox" data-gf="ft" ${g.ft?"checked":""}> Full time</label><span class="chip ${r}" id="res" style="height:34px;font-size:20px;padding:0 12px">${resText(g)}</span></div>
-  <p class="sub" style="margin:10px 0 0">Tick full time to count this game in appearances, scores and the season record. Fill in the shoot-out only if a level game went to penalties; shoot-out scores don't count towards players' totals.</p></section>
+  <p class="sub" style="margin:10px 0 0">Tick full time to count this game in appearances, scores and the season record. If the game went to extra time, tick Extra time and enter the score at the end of normal time; the main score and players' scores are the totals after extra time. Fill in the shoot-out only if the game was still level and went to penalties; shoot-out scores don't count towards players' totals.</p></section>
   <section class="box"><h2 style="margin-bottom:10px">Match report</h2>
   <label for="g-report">Summary</label><textarea id="g-report" data-gf="report" maxlength="4000" placeholder="A few lines on how the game went">${esc(g.report||"")}</textarea>
   <div class="row" style="margin-top:10px"><div><label for="g-link">Link to the full report</label><input type="url" id="g-link" data-gf="link" value="${esc(g.link||"")}" placeholder="https://" style="width:100%;font:16px Barlow,sans-serif;padding:9px 10px;min-height:44px;border:1px solid var(--line);border-radius:7px;background:var(--bg);color:var(--ink)"></div></div></section>
@@ -381,10 +386,10 @@ function vGameView(gid){
   const comp=D.comps[g.comp]||{name:"Competition"},s=teamScore(g),r=result(g),rt=ratingsFor(gid),pub=D.pub[gid],two=(CODES[g.code]||CODES.hurling).two;
   const rows=played(g).map(pid=>{const st=g.st?.[pid]||{},G=(st.pg||0)+(st.fg||0),P=(st.pp||0)+2*(st.p2||0)+(st.fp||0)+2*(st.f2||0);return{pid,st,G,P,t:G*3+P}}).filter(x=>x.t>0).sort((a,b)=>b.t-a.t);
   const fr=st=>{const G=st.fg||0,P=(st.fp||0)+2*(st.f2||0);return G||P?` (${fmt(G,P)}f)`:""};
-  const won=(r==="W"?"won":r==="L"?"lost":"drew")+(shootOut(g)?" on penalties":"");
+  const won=(r==="W"?"won":r==="L"?"lost":"drew")+(shootOut(g)?" on penalties":aet(g)?" after extra time":"");
   view(`<section class="box"><p style="margin:0 0 8px"><a href="#season">← ${esc(comp.name)}</a></p>
   <div class="hd"><h2 style="font-size:clamp(32px,4.5vw,44px)">${g.ft?`${esc(club().team)} ${won} v ${esc(g.opp)}`:`v ${esc(g.opp)}`}</h2><span class="sub">${esc(comp.name)}${g.round?" · "+esc(g.round):""} · ${esc(fmtD(g.date))} · ${esc(g.venue)}</span></div>
-  ${g.ft?`<div class="scoreline"><div><div class="sub">${esc(club().team)}</div><div class="big">${fmt(s.g,s.p)}</div></div><div><div class="sub">${esc(g.opp)}</div><div class="big">${fmt(g.oppS?.g||0,g.oppS?.p||0)}</div></div><span class="chip ${r}" style="height:34px;font-size:20px;padding:0 12px">${resText(g)}</span></div>`:`<p class="empty">Not played yet.</p>`}
+  ${g.ft?`<div class="scoreline"><div><div class="sub">${esc(club().team)}</div><div class="big">${fmt(s.g,s.p)}</div></div><div><div class="sub">${esc(g.opp)}</div><div class="big">${fmt(g.oppS?.g||0,g.oppS?.p||0)}</div></div><span class="chip ${r}" style="height:34px;font-size:20px;padding:0 12px">${resText(g)}</span></div>${aet(g)?`<p class="sub" style="margin:10px 0 0">${etLine(g)}</p>`:""}`:`<p class="empty">Not played yet.</p>`}
   ${pub?.open?`<p style="margin:14px 0 0"><a class="btn go" href="#rate-${gid}">Rate the players</a></p>`:""}</section>
   ${g.report||/^https:\/\//.test(g.link||"")?`<section class="box"><h2 style="margin-bottom:8px">Match report</h2>${(g.report||"").split(/\n\s*\n/).filter(x=>x.trim()).map(x=>`<p style="margin:0 0 10px;max-width:70ch">${esc(x.trim())}</p>`).join("")}${/^https:\/\//.test(g.link||"")?`<p style="margin:4px 0 0"><a href="${esc(g.link)}" target="_blank" rel="noopener">Read the full report</a></p>`:""}</section>`:""}
   <section class="box"><div class="hd"><h2>Team</h2>${g.lineup.some(Boolean)?`<button class="btn" type="button" data-act="sheetv" data-g="${gid}">Team sheet image</button>`:""}</div>
@@ -492,6 +497,7 @@ V.addEventListener("input",e=>{
   if(t.dataset.sc){const pid=t.dataset.sc,v=Math.max(0,Math.min(99,parseInt(t.value)||0));g.st[pid]=Object.assign({},g.st[pid],{[t.dataset.k]:v});
     if(g.subs.includes(pid)&&!g.on.includes(pid))g.on.push(pid);
     $("t-"+pid).textContent=ptot(g.st[pid]);const s=teamScore(g);$("us").textContent=fmt(s.g,s.p);updRes(g);saveGame(gid)}
+  else if(t.dataset.et){const[a,b]=t.dataset.et.split(".");g.et=g.et||{us:{g:0,p:0},them:{g:0,p:0}};g.et[a]=Object.assign({g:0,p:0},g.et[a],{[b]:Math.max(0,parseInt(t.value)||0)});saveGame(gid)}
   else if(t.dataset.shoot){g.shoot=Object.assign({us:0,them:0},g.shoot,{[t.dataset.shoot]:Math.max(0,parseInt(t.value)||0)});if(!g.shoot.us&&!g.shoot.them)delete g.shoot;updRes(g);saveGame(gid)}
   else if(t.dataset.opp){g.oppS=Object.assign({g:0,p:0},g.oppS,{[t.dataset.opp]:Math.max(0,parseInt(t.value)||0)});updRes(g);saveGame(gid)}
   else if(t.dataset.gf&&(t.type==="text"||t.type==="url"||t.tagName==="TEXTAREA")){g[t.dataset.gf]=t.value;saveGame(gid)}
@@ -507,6 +513,7 @@ V.addEventListener("change",e=>{
   if(!g)return;
   if(t.dataset.on){const pid=t.dataset.on;g.on=t.checked?[...new Set([...g.on,pid])]:g.on.filter(x=>x!==pid);saveGame(gid);route()}
   else if(t.dataset.gf==="ft"){g.ft=t.checked;saveGame(gid);route()}
+  else if(t.dataset.gf==="etx"){if(t.checked){const u=teamScore(g);g.et={us:{g:u.g,p:u.p},them:{g:g.oppS?.g||0,p:g.oppS?.p||0}}}else delete g.et;saveGame(gid);route()}
   else if(t.dataset.gf==="capt"){g.capt=+t.value;saveGame(gid);drawSheet($("cv"),sheetOf(g),T.slot)}
   else if(t.dataset.gf){g[t.dataset.gf]=t.value;saveGame(gid);if(t.dataset.gf==="date")alignSeason(g.comp);route()}
 });
