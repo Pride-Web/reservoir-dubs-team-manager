@@ -209,7 +209,7 @@ async function load(){
 async function boot(){
   const lt=setTimeout(()=>setNote("Still loading…"),10000);
   try{await load();setNote("")}catch(e){setNote("Couldn't load the data. Check your connection and reload the page.")}
-  clearTimeout(lt);ST.mode="server";route();
+  clearTimeout(lt);ST.mode="server";pickSeason();route();
 }
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&ST.mode==="server"&&!Object.keys(ST.pend).length)load().then(renderSoon).catch(()=>{})});
 let dirty=false;
@@ -245,6 +245,21 @@ function tally(list){
     const rt=ratingsFor(gid).by;for(const pid in rt){if(P[pid]){P[pid].rs+=rt[pid].avg;P[pid].rn++}}
   }
   return{P,team};
+}
+// A competition belongs to the season its games are played in: when every dated game falls in one
+// year and that isn't the competition's season, move the competition and its games to that year.
+function alignSeason(cid){
+  const c=D.comps[cid];if(!c)return;
+  const gs=gamesOf(cid),ys=new Set(gs.map(([,g])=>g.date&&+g.date.slice(0,4)).filter(Boolean));
+  if(ys.size!==1)return;const y=[...ys][0];if(y===+c.year)return;
+  c.year=y;put("comps",cid,0);for(const [id,g] of gs){g.year=y;put("games",id,0)}
+  UI.year=y;saveUI();setNote(`Moved ${c.name} to the ${y} season to match its game dates.`);
+}
+// Open on a season that has competitions for this code, preferring the one already chosen.
+function pickSeason(){
+  const ys=Object.values(D.comps).filter(c=>c.code===UI.code).map(c=>+c.year);
+  if(!ys.length||ys.includes(+UI.year))return;
+  const now=new Date().getFullYear(),up=ys.filter(y=>y>=now);UI.year=up.length?Math.min(...up):Math.max(...ys);
 }
 function newGame(cid,f){const c=D.comps[cid];return{comp:cid,code:c.code,year:c.year,opp:f.opp||"Opponent",date:f.date||"",round:f.round||"",venue:f.venue||"Home",lineup:Array(15).fill(null),subs:[],on:[],capt:-1,st:{},oppS:{g:0,p:0},ft:false,o:Date.now()}}
 
@@ -430,7 +445,7 @@ V.addEventListener("click",e=>{
   if(a==="addcomp"){const n=(b.dataset.n||$("cname").value).trim();if(!n)return $("cname").focus();const id=nid();D.comps[id]={name:n,code:UI.code,year:+UI.year,o:Date.now()};put("comps",id,0);route()}
   else if(a==="rencomp"){const c=D.comps[b.dataset.c];const sec=b.closest(".box"),h2=sec.querySelector("h2");h2.innerHTML=`<input type="text" value="${esc(c.name)}" maxlength="40" data-ren="${b.dataset.c}" aria-label="Competition name">`;h2.querySelector("input").focus()}
   else if(a==="delcomp"){const c=b.dataset.c;if(!arm("dc"+c))return;gamesOf(c).forEach(([id])=>{del("games",id);if(D.pub[id])del("pub",id)});del("comps",c);route()}
-  else if(a==="addgame"){const c=b.dataset.c,opp=$("go-"+c).value.trim();if(!opp)return $("go-"+c).focus();const id=nid();D.games[id]=newGame(c,{opp,date:$("gd-"+c).value,round:$("gr-"+c).value.trim(),venue:$("gv-"+c).value});put("games",id,0);location.hash="game-"+id}
+  else if(a==="addgame"){const c=b.dataset.c,opp=$("go-"+c).value.trim();if(!opp)return $("go-"+c).focus();const id=nid();D.games[id]=newGame(c,{opp,date:$("gd-"+c).value,round:$("gr-"+c).value.trim(),venue:$("gv-"+c).value});put("games",id,0);alignSeason(c);location.hash="game-"+id}
   else if(a==="sample")loadSample();
   else if(a==="unsample"){if(!arm("sample"))return;for(const [id,x] of Object.entries(D.games))if(x.sample){del("games",id);if(D.pub[id])del("pub",id)}for(const [id,x] of Object.entries(D.comps))if(x.sample)del("comps",id);for(const [k,x] of Object.entries(D.panels))if(x.sample)del("panels",k);route()}
   else if(a==="addp"){const n=$("np").value.trim();if(!n)return $("np").focus();setPanel(UI.code,[...panel(UI.code),{id:nid(),name:n,pos:$("npos").value}]);route();$("np").focus()}
@@ -485,7 +500,7 @@ V.addEventListener("change",e=>{
   if(t.dataset.on){const pid=t.dataset.on;g.on=t.checked?[...new Set([...g.on,pid])]:g.on.filter(x=>x!==pid);saveGame(gid);route()}
   else if(t.dataset.gf==="ft"){g.ft=t.checked;saveGame(gid);route()}
   else if(t.dataset.gf==="capt"){g.capt=+t.value;saveGame(gid);drawSheet($("cv"),sheetOf(g),T.slot)}
-  else if(t.dataset.gf){g[t.dataset.gf]=t.value;saveGame(gid);route()}
+  else if(t.dataset.gf){g[t.dataset.gf]=t.value;saveGame(gid);if(t.dataset.gf==="date")alignSeason(g.comp);route()}
 });
 V.addEventListener("submit",async e=>{
   if(e.target.id!=="login")return;e.preventDefault();const m=$("lmsg");m.textContent="Signing in…";
