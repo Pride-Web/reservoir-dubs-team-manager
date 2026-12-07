@@ -178,7 +178,9 @@ const fmtD=s=>{if(!s)return "Date TBC";const [y,m,d]=s.split("-").map(Number);re
 let D={panels:{},comps:{},games:{},cfg:{},pub:{},ratings:{}};
 const UI={code:"hurling",year:new Date().getFullYear(),comp:"all"};
 try{Object.assign(UI,JSON.parse(localStorage.getItem("gaa-ui")||"{}"))}catch(e){}
-if(!CODES[UI.code])UI.code="hurling";
+// Ladies football and camogie are switched off for now; add them back here to show them.
+const SHOWN=["hurling","football"];
+if(!SHOWN.includes(UI.code))UI.code="hurling";
 const saveUI=()=>{try{localStorage.setItem("gaa-ui",JSON.stringify(UI))}catch(e){}};
 const T={slot:null,armed:null};
 const setNote=t=>{$("note").textContent=t||""};
@@ -252,7 +254,7 @@ function head(h){
   document.documentElement.style.setProperty("--k1",c.c1);document.documentElement.style.setProperty("--k2",c.c2);
   $("pick").hidden=h.startsWith("rate-")||h.startsWith("game-")||h==="login"||h==="ratings";
   for(const a of $("nav").children)a.hidden=a.dataset.only==="admin"?!ST.admin:a.dataset.only==="public"?ST.admin:false;
-  $("codes").innerHTML=Object.entries(CODES).map(([k,v])=>`<button type="button" data-code="${k}" aria-pressed="${k===UI.code}">${v.label}</button>`).join("");
+  $("codes").innerHTML=Object.entries(CODES).filter(([k])=>SHOWN.includes(k)).map(([k,v])=>`<button type="button" data-code="${k}" aria-pressed="${k===UI.code}">${v.label}</button>`).join("");
   const ys=new Set([new Date().getFullYear()-1,new Date().getFullYear(),new Date().getFullYear()+1,+UI.year]);Object.values(D.comps).forEach(c=>ys.add(+c.year));
   $("year").innerHTML=[...ys].sort().map(y=>`<option value="${y}" ${y==UI.year?"selected":""}>${y} season</option>`).join("");
   const r=h.startsWith("game-")?"season":h;for(const a of $("nav").children)a.classList.toggle("on",a.dataset.r===r);
