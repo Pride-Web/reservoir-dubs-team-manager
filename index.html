@@ -176,7 +176,9 @@ const todayStr=()=>{const d=new Date();return `${d.getFullYear()}-${pad(d.getMon
 const fmtD=s=>{if(!s)return "Date TBC";const [y,m,d]=s.split("-").map(Number);return new Date(y,m-1,d).toLocaleDateString("en-IE",{weekday:"short",day:"numeric",month:"short"})};
 
 let D={panels:{},comps:{},games:{},cfg:{},pub:{},ratings:{}};
-const UI={code:"hurling",year:new Date().getFullYear(),comp:"all"};
+// The current season: the calendar year, except December counts as next season (pre-season cups start in January).
+const SEASON=(()=>{const d=new Date();return d.getFullYear()+(d.getMonth()===11?1:0)})();
+const UI={code:"hurling",year:SEASON,comp:"all"};
 try{Object.assign(UI,JSON.parse(localStorage.getItem("gaa-ui")||"{}"))}catch(e){}
 // Ladies football and camogie are switched off for now; add them back here to show them.
 const SHOWN=["hurling","football"];
@@ -209,7 +211,7 @@ async function load(){
 async function boot(){
   const lt=setTimeout(()=>setNote("Still loading…"),10000);
   try{await load();setNote("")}catch(e){setNote("Couldn't load the data. Check your connection and reload the page.")}
-  clearTimeout(lt);ST.mode="server";pickSeason();route();
+  clearTimeout(lt);ST.mode="server";UI.year=SEASON;UI.comp="all";route();
 }
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&ST.mode==="server"&&!Object.keys(ST.pend).length)load().then(renderSoon).catch(()=>{})});
 let dirty=false;
@@ -255,12 +257,6 @@ function alignSeason(cid){
   c.year=y;put("comps",cid,0);for(const [id,g] of gs){g.year=y;put("games",id,0)}
   UI.year=y;saveUI();setNote(`Moved ${c.name} to the ${y} season to match its game dates.`);
 }
-// Open on a season that has competitions for this code, preferring the one already chosen.
-function pickSeason(){
-  const ys=Object.values(D.comps).filter(c=>c.code===UI.code).map(c=>+c.year);
-  if(!ys.length||ys.includes(+UI.year))return;
-  const now=new Date().getFullYear(),up=ys.filter(y=>y>=now);UI.year=up.length?Math.min(...up):Math.max(...ys);
-}
 function newGame(cid,f){const c=D.comps[cid];return{comp:cid,code:c.code,year:c.year,opp:f.opp||"Opponent",date:f.date||"",round:f.round||"",venue:f.venue||"Home",lineup:Array(15).fill(null),subs:[],on:[],capt:-1,st:{},oppS:{g:0,p:0},ft:false,o:Date.now()}}
 
 // ---------- header ----------
@@ -270,7 +266,7 @@ function head(h){
   $("pick").hidden=h.startsWith("rate-")||h.startsWith("game-")||h==="login"||h==="ratings";
   for(const a of $("nav").children)a.hidden=a.dataset.only==="admin"?!ST.admin:a.dataset.only==="public"?ST.admin:false;
   $("codes").innerHTML=Object.entries(CODES).filter(([k])=>SHOWN.includes(k)).map(([k,v])=>`<button type="button" data-code="${k}" aria-pressed="${k===UI.code}">${v.label}</button>`).join("");
-  const ys=new Set([new Date().getFullYear()-1,new Date().getFullYear(),new Date().getFullYear()+1,+UI.year]);Object.values(D.comps).forEach(c=>ys.add(+c.year));
+  const ys=new Set([SEASON-1,SEASON,SEASON+1,+UI.year]);Object.values(D.comps).forEach(c=>ys.add(+c.year));
   $("year").innerHTML=[...ys].sort().map(y=>`<option value="${y}" ${y==UI.year?"selected":""}>${y} season</option>`).join("");
   const r=h.startsWith("game-")?"season":h;for(const a of $("nav").children)a.classList.toggle("on",a.dataset.r===r);
 }
