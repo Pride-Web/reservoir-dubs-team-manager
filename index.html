@@ -275,16 +275,23 @@ function head(h){
   $("codes").innerHTML=Object.entries(CODES).filter(([k])=>SHOWN.includes(k)).map(([k,v])=>`<button type="button" data-code="${k}" aria-pressed="${k===UI.code}">${v.label}</button>`).join("");
   const ys=new Set([SEASON-1,SEASON,SEASON+1,+UI.year]);Object.values(D.comps).forEach(c=>ys.add(+c.year));
   $("year").innerHTML=[...ys].sort().map(y=>`<option value="${y}" ${y==UI.year?"selected":""}>${y} season</option>`).join("");
-  const r=h.startsWith("game-")?"season":h;for(const a of $("nav").children)a.classList.toggle("on",a.dataset.r===r);
+  const r=h.startsWith("game-")?"season":h;for(const a of $("nav").children){a.classList.toggle("on",a.dataset.r===r);if(PAGES.includes(a.dataset.r))a.setAttribute("href",pageUrl(a.dataset.r))}
 }
-$("codes").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;UI.code=b.dataset.code;UI.comp="all";saveUI();route()});
-$("year").addEventListener("change",e=>{UI.year=+e.target.value;UI.comp="all";saveUI();route()});
+// Season, Stats and Panel pages carry the code and season in the address, e.g. #stats/football/2027, so they can be shared.
+const PAGES=["season","stats","panel"];
+const base=()=>location.hash.slice(1).split("/")[0]||"season";
+const pageUrl=(pg,code=UI.code,year=UI.year)=>`#${pg}/${code}/${year}`;
+function readHash(){const[h,c,y]=location.hash.slice(1).split("/");if(SHOWN.includes(c))UI.code=c;if(/^\d{4}$/.test(y||""))UI.year=+y;return h||"season"}
+const goPage=()=>{const b=base();location.hash=pageUrl(PAGES.includes(b)?b:"season")};
+$("codes").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;UI.code=b.dataset.code;UI.comp="all";saveUI();goPage()});
+$("year").addEventListener("change",e=>{UI.year=+e.target.value;UI.comp="all";saveUI();goPage()});
 
 // ---------- router ----------
 const view=html=>{$("view").innerHTML=html};
 function route(){
-  const h=location.hash.slice(1)||"season";
   if(ST.mode==="loading")return;
+  const h=readHash();
+  if(PAGES.includes(h)&&location.hash!==pageUrl(h))history.replaceState(null,"",pageUrl(h));
   head(h);
   if(h.startsWith("rate-"))return vRate(h.slice(5));
   if(h==="login")return vLogin();
@@ -339,7 +346,7 @@ function copyFrom(){
   const src=panelsOf(UI.code).filter(([k])=>k!==cur&&!(k===UI.code&&+UI.year===2026&&!D.panels[cur])).map(([k,x])=>[k,k===UI.code?"earlier":k.slice(UI.code.length+1),(x.players||[]).filter(p=>!p.gone&&!have.has(p.id))]).filter(([,,l])=>l.length).sort((a,b)=>String(b[1]).localeCompare(String(a[1])));
   return src.length?`<div class="row" style="margin-bottom:14px">${src.map(([k,y,l])=>`<button class="btn" type="button" data-act="copyp" data-k="${esc(k)}">Copy ${l.length} player${l.length===1?"":"s"} from the ${esc(y)} panel</button>`).join("")}</div>`:"";
 }
-function setClub(patch){D.cfg.club=Object.assign(club(),patch);put("cfg","club");head(location.hash.slice(1))}
+function setClub(patch){D.cfg.club=Object.assign(club(),patch);put("cfg","club");head(base())}
 
 // ---------- game ----------
 function vGame(gid){
@@ -353,7 +360,7 @@ function vGame(gid){
   const cols=two?["pg","pp","p2","fg","fp","f2"]:["pg","pp","fg","fp"];
   const ch={pg:"G",pp:"P",p2:"2pt",fg:"G",fp:"P",f2:"2pt"};
   const link=BASE+"#rate-"+gid;
-  view(`<section class="box"><p style="margin:0 0 8px"><a href="#season">← ${esc(comp.name)}</a></p>
+  view(`<section class="box"><p style="margin:0 0 8px"><a href="${pageUrl("season",g.code,g.year)}">← ${esc(comp.name)}</a></p>
   <div class="hd"><h2 style="font-size:clamp(32px,4.5vw,44px)">v ${esc(g.opp)}</h2><span class="sub">${esc(comp.name)}${g.round?" · "+esc(g.round):""} · ${esc(fmtD(g.date))} · ${esc(g.venue)}</span></div>
   <div class="row"><div style="flex:2 1 180px"><label for="g-opp">Opponent</label><input type="text" id="g-opp" data-gf="opp" value="${esc(g.opp)}" maxlength="40"></div><div><label for="g-date">Date</label><input type="date" id="g-date" data-gf="date" value="${esc(g.date)}"></div><div><label for="g-round">Round</label><input type="text" id="g-round" data-gf="round" value="${esc(g.round)}" maxlength="30"></div><div><label for="g-venue">Venue</label><select id="g-venue" data-gf="venue">${["Home","Away","Neutral"].map(v=>`<option ${v===g.venue?"selected":""}>${v}</option>`).join("")}</select></div></div></section>
   <section class="box"><div class="hd"><h2>Team</h2><span class="sub">${g.lineup.filter(Boolean).length}/15 picked · ${g.subs.length} on the bench</span></div>
@@ -387,7 +394,7 @@ function vGameView(gid){
   const rows=played(g).map(pid=>{const st=g.st?.[pid]||{},G=(st.pg||0)+(st.fg||0),P=(st.pp||0)+2*(st.p2||0)+(st.fp||0)+2*(st.f2||0);return{pid,st,G,P,t:G*3+P}}).filter(x=>x.t>0).sort((a,b)=>b.t-a.t);
   const fr=st=>{const G=st.fg||0,P=(st.fp||0)+2*(st.f2||0);return G||P?` (${fmt(G,P)}f)`:""};
   const won=(r==="W"?"won":r==="L"?"lost":"drew")+(shootOut(g)?" on penalties":aet(g)?" after extra time":"");
-  view(`<section class="box"><p style="margin:0 0 8px"><a href="#season">← ${esc(comp.name)}</a></p>
+  view(`<section class="box"><p style="margin:0 0 8px"><a href="${pageUrl("season",g.code,g.year)}">← ${esc(comp.name)}</a></p>
   <div class="hd"><h2 style="font-size:clamp(32px,4.5vw,44px)">${g.ft?`${esc(club().team)} ${won} v ${esc(g.opp)}`:`v ${esc(g.opp)}`}</h2><span class="sub">${esc(comp.name)}${g.round?" · "+esc(g.round):""} · ${esc(fmtD(g.date))} · ${esc(g.venue)}</span></div>
   ${g.ft?`<div class="scoreline"><div><div class="sub">${esc(club().team)}</div><div class="big">${fmt(s.g,s.p)}</div></div><div><div class="sub">${esc(g.opp)}</div><div class="big">${fmt(g.oppS?.g||0,g.oppS?.p||0)}</div></div><span class="chip ${r}" style="height:34px;font-size:20px;padding:0 12px">${resText(g)}</span></div>${aet(g)?`<p class="sub" style="margin:10px 0 0">${etLine(g)}</p>`:""}`:`<p class="empty">Not played yet.</p>`}
   ${pub?.open?`<p style="margin:14px 0 0"><a class="btn go" href="#rate-${gid}">Rate the players</a></p>`:""}</section>
