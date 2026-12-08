@@ -81,6 +81,7 @@ tr.link{cursor:pointer}
 .fxm{font-size:14px;color:var(--muted);margin-top:2px}
 .tag{display:inline-block;font:700 12px Barlow,sans-serif;text-transform:uppercase;letter-spacing:.04em;border-radius:4px;padding:1px 6px;margin-right:6px;background:var(--line);color:var(--ink)}
 .fxs{text-align:right;white-space:nowrap;font:800 18px "Barlow Condensed",sans-serif;display:flex;gap:8px;align-items:center;justify-content:flex-end}
+@media(max-width:560px){.fxr{grid-template-columns:48px minmax(0,1fr);gap:4px 12px;padding:10px 12px}.fxd{grid-row:span 2}.fxs{justify-content:flex-start;flex-wrap:wrap}}
 tr.link:hover td{background:color-mix(in srgb,var(--acc) 7%,transparent)}
 .scroll{overflow-x:auto}
 .addg{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1.3fr) minmax(0,1.3fr) minmax(0,1fr) auto;gap:8px;margin-top:12px;align-items:end}
