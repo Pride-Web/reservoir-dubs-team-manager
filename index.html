@@ -72,6 +72,15 @@ th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertic
 th{font-size:14px;color:var(--muted);font-weight:600}
 td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 tr.link{cursor:pointer}
+/* fixtures list */
+.fx{display:grid;gap:8px}
+.fxr{display:grid;grid-template-columns:58px minmax(0,1fr) auto;gap:14px;align-items:center;padding:10px 14px;border:1px solid var(--line);border-radius:8px;color:inherit;text-decoration:none;background:var(--card)}
+.fxr:hover{border-color:var(--acc)}
+.fxd{text-align:center;font:700 14px "Barlow Condensed",sans-serif;line-height:1.05;text-transform:uppercase;color:var(--muted)}.fxd b{display:block;font-size:28px;color:var(--ink)}
+.fxo{font:800 20px "Barlow Condensed",sans-serif}.fxo .sub{font:500 14px Barlow,sans-serif}
+.fxm{font-size:14px;color:var(--muted);margin-top:2px}
+.tag{display:inline-block;font:700 12px Barlow,sans-serif;text-transform:uppercase;letter-spacing:.04em;border-radius:4px;padding:1px 6px;margin-right:6px;background:var(--line);color:var(--ink)}
+.fxs{text-align:right;white-space:nowrap;font:800 18px "Barlow Condensed",sans-serif;display:flex;gap:8px;align-items:center;justify-content:flex-end}
 tr.link:hover td{background:color-mix(in srgb,var(--acc) 7%,transparent)}
 .scroll{overflow-x:auto}
 .addg{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1.3fr) minmax(0,1.3fr) minmax(0,1fr) auto;gap:8px;margin-top:12px;align-items:end}
@@ -137,7 +146,7 @@ dialog::backdrop{background:rgba(5,10,20,.72)}
       <select id="year" aria-label="Season"></select>
     </div>
   </div>
-  <nav id="nav"><a href="#season" data-r="season">Season</a><a href="#panel" data-r="panel" data-only="admin">Panel</a><a href="#stats" data-r="stats">Stats</a><a href="#ratings" data-r="ratings" data-only="public">Rate players</a><a href="#logout" data-r="logout" data-only="admin" style="margin-left:auto">Sign out</a><a href="#login" data-r="login" data-only="public" style="margin-left:auto">Manager sign in</a></nav>
+  <nav id="nav"><a href="#season" data-r="season">Season</a><a href="#panel" data-r="panel" data-only="admin">Panel</a><a href="#fixtures" data-r="fixtures">Fixtures</a><a href="#stats" data-r="stats">Stats</a><a href="#ratings" data-r="ratings" data-only="public">Rate players</a><a href="#logout" data-r="logout" data-only="admin" style="margin-left:auto">Sign out</a><a href="#login" data-r="login" data-only="public" style="margin-left:auto">Manager sign in</a></nav>
 </header>
 <div class="scarf"></div>
 <p id="note"></p>
@@ -270,7 +279,7 @@ function newGame(cid,f){const c=D.comps[cid];return{comp:cid,code:c.code,year:c.
 function head(h){
   const c=club();$("club").textContent=ST.admin?"Team manager":"Fixtures, results and stats";
   document.documentElement.style.setProperty("--k1",c.c1);document.documentElement.style.setProperty("--k2",c.c2);
-  $("pick").hidden=h.startsWith("rate-")||h.startsWith("game-")||h==="login"||h==="ratings";
+  $("pick").hidden=h.startsWith("rate-")||h.startsWith("game-")||h==="login"||h==="ratings"||h==="fixtures";
   for(const a of $("nav").children)a.hidden=a.dataset.only==="admin"?!ST.admin:a.dataset.only==="public"?ST.admin:false;
   $("codes").innerHTML=Object.entries(CODES).filter(([k])=>SHOWN.includes(k)).map(([k,v])=>`<button type="button" data-code="${k}" aria-pressed="${k===UI.code}">${v.label}</button>`).join("");
   const ys=new Set([SEASON-1,SEASON,SEASON+1,+UI.year]);Object.values(D.comps).forEach(c=>ys.add(+c.year));
@@ -300,10 +309,12 @@ function route(){
     if(h==="ratings")return vOpen();
     if(h.startsWith("game-"))return vGameView(h.slice(5));
     if(h==="stats")return vStats();
+    if(h==="fixtures")return vFixtures();
     return vSeason();
   }
   if(h.startsWith("game-"))return vGame(h.slice(5));
   if(h==="panel")return vPanel();
+  if(h==="fixtures")return vFixtures();
   if(h==="stats")return vStats();
   vSeason();
 }
@@ -416,6 +427,22 @@ function pubOf(gid,open){const g=D.games[gid],comp=D.comps[g.comp];
 function saveGame(gid){put("games",gid);if(D.pub[gid]?.open){D.pub[gid]=pubOf(gid,true);put("pub",gid,1500)}}
 
 // ---------- stats ----------
+// Every game from the codes on show, both seasons and codes together: upcoming fixtures first, then recent results.
+function vFixtures(){
+  const all=Object.entries(D.games).filter(([,g])=>SHOWN.includes(g.code));
+  const up=all.filter(([,g])=>!g.ft).sort((a,b)=>(a[1].date||"9999").localeCompare(b[1].date||"9999")||a[1].o-b[1].o);
+  const done=all.filter(([,g])=>g.ft).sort((a,b)=>(b[1].date||"").localeCompare(a[1].date||"")||b[1].o-a[1].o).slice(0,12);
+  const row=([gid,g])=>{
+    const c=D.comps[g.comp],cd=CODES[g.code],r=result(g),s=teamScore(g);
+    const [y,m,d]=(g.date||"").split("-").map(Number),dt=g.date?new Date(y,m-1,d):null;
+    const dbox=dt?`${dt.toLocaleDateString("en-IE",{weekday:"short"})}<b>${d}</b>${dt.toLocaleDateString("en-IE",{month:"short"})}${y!==SEASON&&!g.ft?" "+y:""}`:"Date<b>TBC</b>";
+    const right=g.ft?`<span>${fmt(s.g,s.p)} – ${fmt(g.oppS?.g||0,g.oppS?.p||0)}${penNote(g)}</span><span class="chip ${r}">${r}</span>`:`<span class="chip F">Fixture</span>`;
+    return `<a class="fxr" href="#game-${gid}"><div class="fxd">${dbox}</div><div><div class="fxo">v ${esc(g.opp)} <span class="sub">${g.venue==="Home"?"(H)":g.venue==="Away"?"(A)":"(N)"}</span></div><div class="fxm"><span class="tag">${esc(cd?.label||g.code)}</span>${esc(c?.name||"")}${g.round?" · "+esc(g.round):""}${g.ft&&y?" · "+y:""}</div></div><div class="fxs">${right}</div></a>`};
+  view(`<section class="box"><div class="hd"><h2>Upcoming fixtures</h2><span class="sub">Hurling and football, in date order</span></div>
+  ${up.length?`<div class="fx">${up.map(row).join("")}</div>`:'<p class="empty">No fixtures yet.</p>'}</section>
+  <section class="box"><div class="hd"><h2>Recent results</h2><span class="sub">The latest ${done.length} result${done.length===1?"":"s"}, newest first</span></div>
+  ${done.length?`<div class="fx">${done.map(row).join("")}</div>`:'<p class="empty">No results yet.</p>'}</section>`)
+}
 function vStats(){
   const comps=compsOf();if(UI.comp!=="all"&&!comps.some(([id])=>id===UI.comp))UI.comp="all";
   const list=(UI.comp==="all"?comps:comps.filter(([id])=>id===UI.comp)).flatMap(([id])=>gamesOf(id));
